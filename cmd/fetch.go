@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -58,15 +59,11 @@ func doFetch(cmd *cobra.Command) {
 		CheckErr(err)
 		path := fmt.Sprintf("%s/%s", config.WorkDir, projectName)
 		file.CreateDir(path)
-		var wg sync.WaitGroup
 		start := time.Now()
-		wg.Add(len(groups))
-		for _, pages := range groups {
-			go fetchPagesByGroup(projectName, pages, projectUsers, &wg)
-		}
-		wg.Wait()
+		err = fetchPagesInParallel(projectName, groups, projectUsers)
 		elapsed := time.Since(start)
 		fmt.Printf("took %s\n", elapsed)
+		CheckErr(err)
 	}
 }
 
@@ -203,12 +200,23 @@ func dividePagesList(multiplicity int, projectName string) ([][]types.Page, erro
 	return divided, nil
 }
 
-func fetchPagesByGroup(projectName string, pages []types.Page, projectUsers map[string]types.User, wg *sync.WaitGroup) error {
-	defer wg.Done()
+func fetchPagesInParallel(projectName string, groups [][]types.Page, projectUsers map[string]types.User) error {
+	var wg sync.WaitGroup
+	errs := make([]error, len(groups))
+	for i, pages := range groups {
+		wg.Go(func() {
+			errs[i] = fetchPagesByGroup(projectName, pages, projectUsers)
+		})
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
+func fetchPagesByGroup(projectName string, pages []types.Page, projectUsers map[string]types.User) error {
 	for _, page := range pages {
 		fmt.Println(page.Title)
 		if err := fetchPage(projectName, page.Title, page.ID, projectUsers); err != nil {
-			return err
+			return fmt.Errorf("failed to fetch page %q (%s): %w", page.Title, page.ID, err)
 		}
 	}
 	return nil
