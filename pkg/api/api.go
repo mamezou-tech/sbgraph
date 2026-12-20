@@ -21,9 +21,11 @@ func FetchPageList(projectName string, skip int) ([]byte, error) {
 	return fetch(url)
 }
 
-// FetchPage will fetch a page of the Scrapbox project
+// FetchPage will fetch a page of the Scrapbox project.
+// The legacy endpoint /api/pages/:project/:title returns 404 since December 2026,
+// so the v2 endpoint is used.
 func FetchPage(projectName string, title string) ([]byte, error) {
-	url := fmt.Sprintf("%s/%s/%s", baseURL, projectName, url.PathEscape(title))
+	url := fmt.Sprintf("%s/v2/%s/%s", baseURL, projectName, url.PathEscape(title))
 	return fetch(url)
 }
 
